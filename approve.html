@@ -1716,30 +1716,29 @@ async function downloadHwpx(i){
 function downloadExcel(){
   const scope=getFilteredEntries();
   if(!scope.length){toast('내보낼 신고 건이 없습니다');return;}
-  const header=['성명','아이디','위반일자','감점구분','결강시간(시간)','결강시간(분)','비고'];
-  const rows=scope.map(e=>[
-    e.name, e.id,
-    String(e.date).slice(0,10).replace(/-/g,''),          // 위반일자: YYYYMMDD 텍스트
-    CODE_MAP[e.type].code,            // 감점구분: 코드값 텍스트
-    Number(e.h), Number(e.m),         // 결강시간: 숫자
-    e.memo
-  ]);
+  const header=['성명','아이디','위반일자(YYYY-MM-DD)','감점구분(코드값 입력)','결강시간(시간)','결강시간(분)','비고'];
+  /* 결강시간은 시수(1시간) 단위로 올림. 지각이 1시간을 넘으면 코드 3(결강/조퇴/외출) */
+  const rows=scope.map(e=>{
+    const mins=(Number(e.h)||0)*60+(Number(e.m)||0);
+    const hrs=Math.ceil(mins/60);
+    const code=(e.type==='지각'&&hrs>1)?'3':CODE_MAP[e.type].code;
+    return [e.name, e.id, String(e.date).slice(0,10), code, String(hrs), '0', e.memo||''];
+  });
   const ws=XLSX.utils.aoa_to_sheet([header,...rows]);
   const range=XLSX.utils.decode_range(ws['!ref']);
   for(let R=1;R<=range.e.r;R++){
-    for(const C of [2,3]){const a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a]){ws[a].t='s';ws[a].v=String(ws[a].v);ws[a].z='@';}}
-    for(const C of [4,5]){const a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a]){ws[a].t='n';ws[a].z='0';}}
+    for(let C=0;C<=6;C++){const a=XLSX.utils.encode_cell({r:R,c:C});if(ws[a]){ws[a].t='s';ws[a].v=String(ws[a].v);ws[a].z='@';}}
   }
-  ws['!cols']=[{wch:10},{wch:14},{wch:12},{wch:10},{wch:14},{wch:12},{wch:20}];
+  ws['!cols']=[{wch:10},{wch:14},{wch:20},{wch:20},{wch:14},{wch:12},{wch:20}];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'엑셀서식다운로드');
   const codeSheet=XLSX.utils.aoa_to_sheet([
-    ['코드값','코드값명','사용여부'],
-    ['1','결석','사용'],['2','지각(한시간이하)','사용'],['3','결강/조퇴/외출','사용'],
-    ['4','수험 태도 불량','사용'],['5','학습태도불량','사용'],['6','서류제출 지연','사용'],
-    ['7','기타 지시사항 불이행','사용'],['0010','지각','미사용']
+    ['코드값(감점구분에 입력할 값)','코드값명',"사용여부('사용'만 입력 가능)",'결강시간'],
+    ['1','결석','사용','필수'],['2','지각(한시간이하)','사용','필수'],['3','결강/조퇴/외출','사용','필수'],
+    ['4','수험 태도 불량','사용','생략 가능'],['5','학습태도불량','사용','생략 가능'],['6','서류제출 지연','사용','생략 가능'],
+    ['7','기타 지시사항 불이행','사용','생략 가능'],['0010','지각','미사용','필수']
   ]);
-  codeSheet['!cols']=[{wch:8},{wch:22},{wch:8}];
+  codeSheet['!cols']=[{wch:26},{wch:22},{wch:26},{wch:10}];
   XLSX.utils.book_append_sheet(wb,codeSheet,'감점(근태)평정기준-근태항목');
   const d=new Date(), pad=n=>String(n).padStart(2,'0');
   const batchObj = batches.find(b=>b.id===activeBatch);
