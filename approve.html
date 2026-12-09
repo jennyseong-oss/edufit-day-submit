@@ -1717,12 +1717,12 @@ function downloadExcel(){
   const scope=getFilteredEntries();
   if(!scope.length){toast('내보낼 신고 건이 없습니다');return;}
   const header=['성명','아이디','위반일자(YYYY-MM-DD)','감점구분(코드값 입력)','결강시간(시간)','결강시간(분)','비고'];
-  /* 결강시간은 시수(1시간) 단위로 올림. 지각이 1시간을 넘으면 코드 3(결강/조퇴/외출) */
+  /* 지각(코드 2)·조퇴·외출(코드 3)은 실제 분 그대로, 결석은 시간 단위로 올림 */
   const rows=scope.map(e=>{
     const mins=(Number(e.h)||0)*60+(Number(e.m)||0);
-    const hrs=Math.ceil(mins/60);
-    const code=(e.type==='지각'&&hrs>1)?'3':CODE_MAP[e.type].code;
-    return [e.name, e.id, String(e.date).slice(0,10), code, String(hrs), '0', e.memo||''];
+    const code=CODE_MAP[e.type].code;
+    if(e.type!=='결석') return [e.name, e.id, String(e.date).slice(0,10), code, String(Math.floor(mins/60)), String(mins%60), e.memo||''];
+    return [e.name, e.id, String(e.date).slice(0,10), code, String(Math.ceil(mins/60)), '0', e.memo||''];
   });
   const ws=XLSX.utils.aoa_to_sheet([header,...rows]);
   const range=XLSX.utils.decode_range(ws['!ref']);
